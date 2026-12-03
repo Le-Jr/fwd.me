@@ -13,3 +13,13 @@ export function formatDuration(seconds: number): string {
 export function totalDuration(tracks: { duration?: number }[]): number {
   return tracks.reduce((sum, t) => sum + (t.duration ?? 0), 0);
 }
+
+/** Shown before the subject: one "FW:" per forward, folded into a count past three. */
+export const FW_SHOWN = 3;
+
+export function fwPrefix(forwards: number): string {
+  const n = Math.max(0, Math.floor(Number.isFinite(forwards) ? forwards : 0));
+  if (n === 0) return "FWD:";
+  if (n <= FW_SHOWN) return `${"FW: ".repeat(n)}FWD:`;
+  return `FW:×${n} FWD:`;
+}

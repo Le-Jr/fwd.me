@@ -32,9 +32,11 @@
 ### v0.3: social
 
 - [ ] "Salvar como playlist no meu Spotify / YouTube / Deezer" (OAuth de quem recebe)
-- [ ] Reações por faixa (🔥 / 💀) sem login
-- [ ] Contador de "encaminhamentos": cada reenvio vira `FW: FW:` no título
-- [ ] Editar o FWD depois de criado (link secreto de edição)
+- [x] Nota de 0–5 fitas e observação por faixa, de quem manda (cifradas)
+- [x] Colar em lote com progresso, botão de parar e importação de .txt / .m3u
+- [x] Reações por faixa (🔥 / 💀) sem login
+- [x] Contador de "encaminhamentos": cada reenvio vira `FW: FW:` no título
+- [x] Editar o FWD depois de criado (link secreto de edição)
 
 ### Infra
 
@@ -43,4 +45,5 @@
 - [ ] Domínio próprio
 - [x] Testes unitários (Vitest) de `parseYoutubeTitle`, `cleanTrack`, `isTrustedLink`, helpers de abertura de app e formatação
 - [x] CI/CD no GitHub Actions com deploy na Vercel (preview na `dev`, produção na `main`)
+- [x] Testes do `store` com banco em memória (edição, reações, encaminhamentos)
 - [ ] Testes de integração das rotas `/api/*` com banco em memória

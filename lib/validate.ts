@@ -42,3 +42,30 @@ export function cleanTrack(input: unknown): Track | null {
     links,
   };
 }
+
+export type TrackListResult<T> = { ok: true; tracks: T[] } | { ok: false; error: string };
+
+/**
+ * Validates a whole track list, keeping every position: the encrypted ratings
+ * and notes are keyed by position, so one bad track rejects the list instead of
+ * shifting the rest. With `keepIds`, `{ id }` entries (tracks already saved) pass as they are.
+ */
+export function cleanTrackList(input: unknown, max: number): TrackListResult<Track>;
+export function cleanTrackList(input: unknown, max: number, keepIds: true): TrackListResult<Track | { id: string }>;
+export function cleanTrackList(input: unknown, max: number, keepIds = false): TrackListResult<Track | { id: string }> {
+  if (!Array.isArray(input)) return { ok: false, error: "formato inválido" };
+  if (input.length === 0) return { ok: false, error: "adiciona pelo menos uma faixa" };
+  if (input.length > max) return { ok: false, error: `no máximo ${max} faixas por FWD` };
+  const tracks: (Track | { id: string })[] = [];
+  for (const [i, raw] of input.entries()) {
+    const id = (raw as { id?: unknown } | null)?.id;
+    if (keepIds && typeof id === "string" && /^[a-zA-Z0-9]{10}$/.test(id)) {
+      tracks.push({ id });
+      continue;
+    }
+    const track = cleanTrack(raw);
+    if (!track) return { ok: false, error: `a faixa ${i + 1} veio quebrada. tira ela e tenta de novo` };
+    tracks.push(track);
+  }
+  return { ok: true, tracks };
+}

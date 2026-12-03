@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanString, cleanTrack } from "@/lib/validate";
+import { cleanString, cleanTrack, cleanTrackList } from "@/lib/validate";
 
 const base = { title: "Oceano", artist: "Djavan", links: { deezer: "https://www.deezer.com/track/1" } };
 
@@ -58,5 +58,32 @@ describe("cleanTrack", () => {
     const t = cleanTrack({ ...base, isrc: "123", duration: -5 });
     expect(t?.isrc).toBeUndefined();
     expect(t?.duration).toBeUndefined();
+  });
+});
+
+describe("cleanTrackList", () => {
+  const good = { title: "Oceano", artist: "Djavan", links: { deezer: "https://www.deezer.com/track/1" } };
+
+  it("keeps every position and rejects the list on one bad track", () => {
+    expect(cleanTrackList([good, good], 10)).toMatchObject({ ok: true });
+    expect(cleanTrackList([good, { title: "sem link", links: {} }], 10)).toEqual({
+      ok: false,
+      error: "a faixa 2 veio quebrada. tira ela e tenta de novo",
+    });
+  });
+
+  it("rejects empty, non-array and oversize lists", () => {
+    expect(cleanTrackList([], 10).ok).toBe(false);
+    expect(cleanTrackList("x", 10).ok).toBe(false);
+    expect(cleanTrackList([good, good, good], 2).ok).toBe(false);
+  });
+
+  it("passes saved tracks by id only when asked", () => {
+    expect(cleanTrackList([{ id: "abcdefghij" }, good], 10, true)).toMatchObject({
+      ok: true,
+      tracks: [{ id: "abcdefghij" }, { title: "Oceano" }],
+    });
+    expect(cleanTrackList([{ id: "abcdefghij" }], 10).ok).toBe(false);
+    expect(cleanTrackList([{ id: "x'; DROP" }], 10, true).ok).toBe(false);
   });
 });

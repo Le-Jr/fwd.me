@@ -5,12 +5,21 @@ import Link from "next/link";
 import Cover from "./Cover";
 import MixDeck, { type NowPlaying } from "./MixDeck";
 import PlayAll, { type Playlist } from "./PlayAll";
+import TapeRating from "./TapeRating";
 import { TrackLink } from "./StreamLink";
-import { decryptSecret, keyFromHash, type MixSecret } from "@/lib/crypto";
-import { formatDuration, totalDuration } from "@/lib/format";
+import { decryptSecret, editTokenFromHash, keyFromHash, type MixSecret } from "@/lib/crypto";
+import { formatDuration, fwPrefix, totalDuration } from "@/lib/format";
+import { editKey, forwardedKey, reactedKey, readStore, writeStore } from "@/lib/mine";
 import { detectDevice, inAppBrowser, type Device } from "@/lib/open";
 import { getPlatform, isPlatformId, PLATFORMS, platformStyle } from "@/lib/platforms";
-import type { Links, Mix, PlatformId, StoredTrack } from "@/lib/types";
+import type { Links, Mix, PlatformId, ReactionKind, Reactions, StoredTrack } from "@/lib/types";
+
+const REACTIONS: { kind: ReactionKind; emoji: string; label: string }[] = [
+  { kind: "fire", emoji: "🔥", label: "brabo" },
+  { kind: "skull", emoji: "💀", label: "morri" },
+];
+
+type Reacted = Record<string, ReactionKind[]>;
 
 const STORAGE_KEY = "fwd.platform";
 const queueKey = (id: string) => `fwd.queue.${id}`;
@@ -27,7 +36,7 @@ function legacyLetter(mix: Mix): Letter {
   return { state: "open", secret: { title: mix.title, author: mix.author ?? "", note: mix.note ?? "" } };
 }
 
-export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
+export default function MixView({ mix, isNew, edited = false }: { mix: Mix; isNew: boolean; edited?: boolean }) {
   const [platform, setPlatform] = useState<PlatformId | null>(null);
   const [shareUrl, setShareUrl] = useState(`/m/${mix.id}`);
   const [copied, setCopied] = useState(false);
@@ -40,6 +49,28 @@ export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
   const [letter, setLetter] = useState<Letter>(() => (mix.secret ? { state: "decrypting" } : legacyLetter(mix)));
   const [linkKey, setLinkKey] = useState<string | null>(null);
   const [now, setNow] = useState<NowPlaying | null>(null);
+  const [forwards, setForwards] = useState(mix.forwards);
+  /** this browser's edit token: it made this FWD */
+  const [editToken, setEditToken] = useState<string | null>(null);
+  const [editCopied, setEditCopied] = useState(false);
+  const [reacted, setReacted] = useState<Reacted>({});
+
+  // the edit token arrives once, in the new FWD's #fragment: keep it here and take it out of the address bar
+  useEffect(() => {
+    const fromHash = editTokenFromHash(window.location.hash);
+    if (fromHash) {
+      writeStore(editKey(mix.id), fromHash);
+      const params = new URLSearchParams(window.location.hash.slice(1));
+      params.delete("e");
+      history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${params}`);
+    }
+    setEditToken(fromHash ?? readStore(editKey(mix.id)));
+    try {
+      setReacted(JSON.parse(readStore(reactedKey(mix.id)) ?? "{}") as Reacted);
+    } catch {
+      // a broken entry: start over
+    }
+  }, [mix.id]);
 
   // the key sits in the #fragment, which never reaches the server: decrypt here
   useEffect(() => {
@@ -70,12 +101,12 @@ export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
   // the server-side <title> can only say "N faixas"; show the real subject once decrypted
   useEffect(() => {
     if (letter.state !== "open" || !mix.secret) return;
-    const title = `FWD: ${letter.secret.title} · fwd.fm`;
+    const title = `${fwPrefix(forwards)} ${letter.secret.title} · fwd.fm`;
     document.title = title;
     // Next applies route metadata right after navigation; set it again once that settles
     const t = window.setTimeout(() => (document.title = title), 300);
     return () => window.clearTimeout(t);
-  }, [letter, mix.secret]);
+  }, [letter, mix.secret, forwards]);
 
   // look every link up before anyone taps, and build the "play all" playlist
   useEffect(() => {
@@ -150,7 +181,51 @@ export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
     }
   }
 
+  /** Someone other than the sender passed it on: one more "FW:", once per browser. */
+  function countForward() {
+    if (editToken || readStore(forwardedKey(mix.id))) return;
+    writeStore(forwardedKey(mix.id), "1");
+    setForwards((n) => n + 1);
+    fetch(`/api/mixes/${mix.id}/forward`, { method: "POST" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { forwards: number } | null) => data && setForwards(data.forwards))
+      .catch(() => null);
+  }
+
+  async function react(track: StoredTrack, kind: ReactionKind) {
+    const mine = reacted[track.id] ?? [];
+    const undo = mine.includes(kind);
+    const next: Reacted = { ...reacted, [track.id]: undo ? mine.filter((k) => k !== kind) : [...mine, kind] };
+    setReacted(next);
+    writeStore(reactedKey(mix.id), JSON.stringify(next));
+    const bump = (r: Reactions): Reactions => ({ ...r, [kind]: Math.max(0, r[kind] + (undo ? -1 : 1)) });
+    setTracks((prev) => prev.map((t) => (t.id === track.id ? { ...t, reactions: bump(t.reactions) } : t)));
+    try {
+      const res = await fetch(`/api/tracks/${track.id}/react`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, undo }),
+      });
+      const data = (await res.json()) as { reactions?: Reactions };
+      if (data.reactions) setTracks((prev) => prev.map((t) => (t.id === track.id ? { ...t, reactions: data.reactions! } : t)));
+    } catch {
+      // offline: the count shown stays optimistic until the next visit
+    }
+  }
+
+  async function copyEditLink() {
+    const url = `${window.location.origin}/m/${mix.id}/editar#k=${linkKey}&e=${editToken}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setEditCopied(true);
+      setTimeout(() => setEditCopied(false), 1800);
+    } catch {
+      window.prompt("guarda esse link de edição:", url);
+    }
+  }
+
   async function copy() {
+    countForward();
     try {
       await navigator.clipboard.writeText(fullShareUrl);
       setCopied(true);
@@ -163,7 +238,8 @@ export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
   async function share() {
     if (navigator.share) {
       try {
-        await navigator.share({ title: `FWD: ${open?.title ?? "ouve isso"}`, url: fullShareUrl });
+        await navigator.share({ title: `${fwPrefix(forwards)} ${open?.title ?? "ouve isso"}`, url: fullShareUrl });
+        countForward();
         return;
       } catch {
         // cancelled: fall through to copy
@@ -198,8 +274,25 @@ export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
             </div>
           )}
 
+          {edited && (
+            <div className="banner">
+              <span>✓ edição salva. quem já tem o link vê a versão nova</span>
+            </div>
+          )}
+
+          {isNew && editToken && linkKey && (
+            <div className="edit-link">
+              <span>
+                <b>link de edição</b>: guarda só pra você. com ele dá pra mudar faixas, notas e mensagem depois
+              </span>
+              <button type="button" className="btn btn-sm" onClick={copyEditLink}>
+                {editCopied ? "copiado!" : "copiar link de edição"}
+              </button>
+            </div>
+          )}
+
           <h1 id="mix-title" className="mix-title">
-            <span>FWD:</span>{" "}
+            <span>{fwPrefix(forwards)}</span>{" "}
             {open ? open.title : locked ? <span className="locked">🔒 mensagem trancada</span> : <span className="locked">…</span>}
           </h1>
 
@@ -212,6 +305,14 @@ export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
               <dt>Para:</dt>
               <dd>você</dd>
             </div>
+            {forwards > 0 && (
+              <div>
+                <dt>Encaminhado:</dt>
+                <dd>
+                  {forwards} {forwards === 1 ? "vez" : "vezes"}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Anexos:</dt>
               <dd>
@@ -305,6 +406,28 @@ export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
                 <div className="meta">
                   <strong>{t.title}</strong>
                   <span className="artist">{t.artist}</span>
+                  {open?.tracks?.[i]?.rating ? <TapeRating className="track-rate" value={open.tracks[i].rating!} /> : null}
+                  {open?.tracks?.[i]?.note && <q className="track-note">{open.tracks[i].note}</q>}
+                  <span className="reacts">
+                    {REACTIONS.map((r) => {
+                      const on = reacted[t.id]?.includes(r.kind) ?? false;
+                      const count = t.reactions[r.kind];
+                      return (
+                        <button
+                          key={r.kind}
+                          type="button"
+                          className="react"
+                          aria-pressed={on}
+                          onClick={() => react(t, r.kind)}
+                          aria-label={`${r.label}: ${count}`}
+                          title={r.label}
+                        >
+                          <span aria-hidden="true">{r.emoji}</span>
+                          {count > 0 && <span className="react-n">{count}</span>}
+                        </button>
+                      );
+                    })}
+                  </span>
                   <span className="alts">
                     {PLATFORMS.filter((p) => p.id !== platform).map((p) => (
                       <TrackLink
@@ -355,6 +478,12 @@ export default function MixView({ mix, isNew }: { mix: Mix; isNew: boolean }) {
       </section>
 
       <p className="cta">
+        {editToken && linkKey && (
+          <>
+            <Link href={`/m/${mix.id}/editar#k=${linkKey}`}>✎ editar esse FWD</Link>
+            <span className="cta-sep"> · </span>
+          </>
+        )}
         <Link href="/">+ fazer o seu FWD</Link>
       </p>
     </>

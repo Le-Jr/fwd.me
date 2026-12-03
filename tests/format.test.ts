@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, totalDuration } from "@/lib/format";
+import { formatDuration, fwPrefix, totalDuration } from "@/lib/format";
 
 describe("formatDuration", () => {
   it("uses m:ss under 10 minutes", () => {
@@ -18,5 +18,15 @@ describe("totalDuration", () => {
   it("sums known durations and skips missing ones", () => {
     expect(totalDuration([{ duration: 100 }, {}, { duration: 50 }])).toBe(150);
     expect(totalDuration([])).toBe(0);
+  });
+});
+
+describe("fwPrefix", () => {
+  it("adds one FW: per forward, then folds into a count", () => {
+    expect(fwPrefix(0)).toBe("FWD:");
+    expect(fwPrefix(1)).toBe("FW: FWD:");
+    expect(fwPrefix(3)).toBe("FW: FW: FW: FWD:");
+    expect(fwPrefix(12)).toBe("FW:×12 FWD:");
+    expect(fwPrefix(-2)).toBe("FWD:");
   });
 });

@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import MixView from "@/components/MixView";
 import { getMix } from "@/lib/store";
+import { fwPrefix } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 interface Props {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ novo?: string }>;
+  searchParams: Promise<{ novo?: string; editado?: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -20,10 +21,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (mix.secret) {
     const description = `${count} pra você. Abre no seu streaming favorito.`;
     return {
-      title: `FWD: ${count} · fwd.fm`,
+      title: `${fwPrefix(mix.forwards)} ${count} · fwd.fm`,
       description,
       robots: { index: false },
-      openGraph: { title: `FWD: ${count}`, description, images },
+      openGraph: { title: `${fwPrefix(mix.forwards)} ${count}`, description, images },
     };
   }
 
@@ -36,8 +37,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function MixPage({ params, searchParams }: Props) {
-  const [{ id }, { novo }] = await Promise.all([params, searchParams]);
+  const [{ id }, { novo, editado }] = await Promise.all([params, searchParams]);
   const mix = await getMix(id);
   if (!mix) notFound();
-  return <MixView mix={mix} isNew={novo === "1"} />;
+  return <MixView mix={mix} isNew={novo === "1"} edited={editado === "1"} />;
 }
