@@ -9,6 +9,7 @@ const track = (over: Partial<StoredTrack>): StoredTrack => ({
   artist: "Djavan",
   links: {},
   resolvedAt: null,
+  reactions: { fire: 0, skull: 0 },
   ...over,
 });
 

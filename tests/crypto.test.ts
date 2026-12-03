@@ -7,6 +7,10 @@ import {
   generateKey,
   KEY_RE,
   keyFromHash,
+  editTokenFromHash,
+  cleanRating,
+  cleanTrackNotes,
+  TRACK_NOTE_MAX,
 } from "@/lib/crypto";
 
 const secret = { title: "daft punk pra viagem 🚗", note: "ouve no talo\nsério", author: "Leandro" };
@@ -70,5 +74,58 @@ describe("keyFromHash", () => {
     expect(keyFromHash("")).toBeNull();
     expect(keyFromHash("#x=1")).toBeNull();
     expect(keyFromHash("#k=tooshort")).toBeNull();
+  });
+});
+
+describe("track notes", () => {
+  it("round-trips ratings and notes keyed by position", async () => {
+    const key = generateKey();
+    const tracks = { 0: { rating: 4.5, note: "o refrão 🔥" }, 3: { rating: 2 }, 7: { note: "pula o intro" } };
+    const env = await encryptSecret(key, { ...secret, tracks });
+    expect(env).toMatch(ENVELOPE_RE);
+    expect(await decryptSecret(key, env)).toEqual({ ...secret, tracks });
+  });
+
+  it("leaves tracks out when nothing was rated or noted", async () => {
+    const key = generateKey();
+    const env = await encryptSecret(key, { ...secret, tracks: { 0: { rating: 0, note: "  " } } });
+    expect(await decryptSecret(key, env)).toEqual(secret);
+  });
+
+  it("fits a full note and rating on 500 tracks", async () => {
+    const tracks = Object.fromEntries(
+      Array.from({ length: 500 }, (_, i) => [i, { rating: 3.5, note: "x".repeat(TRACK_NOTE_MAX) }]),
+    );
+    expect(await encryptSecret(generateKey(), { ...secret, tracks })).toMatch(ENVELOPE_RE);
+  });
+});
+
+describe("cleanRating / cleanTrackNotes", () => {
+  it("snaps ratings to half steps within 0–5", () => {
+    expect(cleanRating(3.3)).toBe(3.5);
+    expect(cleanRating(3.2)).toBe(3);
+    expect(cleanRating(9)).toBe(5);
+    expect(cleanRating(-1)).toBe(0);
+    expect(cleanRating("abc")).toBe(0);
+  });
+
+  it("drops bad keys, out-of-range positions and empty entries, and caps notes", () => {
+    const out = cleanTrackNotes(
+      { "-1": { rating: 3 }, x: { rating: 3 }, 1: { rating: 0 }, 2: { note: "y".repeat(400) }, 9: { rating: 5 } },
+      5,
+    );
+    expect(Object.keys(out)).toEqual(["2"]);
+    expect(out[2].note).toHaveLength(TRACK_NOTE_MAX);
+  });
+});
+
+describe("editTokenFromHash", () => {
+  it("reads e next to k, and ignores bad values", () => {
+    const k = generateKey();
+    const e = generateKey();
+    expect(editTokenFromHash(`#k=${k}&e=${e}`)).toBe(e);
+    expect(keyFromHash(`#k=${k}&e=${e}`)).toBe(k);
+    expect(editTokenFromHash(`#k=${k}`)).toBeNull();
+    expect(editTokenFromHash("#e=short")).toBeNull();
   });
 });

@@ -13,10 +13,16 @@ export interface Track {
   links: Links;
 }
 
+export type ReactionKind = "fire" | "skull";
+
+export type Reactions = Record<ReactionKind, number>;
+
 export interface StoredTrack extends Track {
   id: string;
   position: number;
   resolvedAt: number | null;
+  /** 🔥 / 💀 counts, no login: each browser remembers its own taps */
+  reactions: Reactions;
 }
 
 export interface Mix {
@@ -32,5 +38,9 @@ export interface Mix {
   note: string | null;
   author: string | null;
   createdAt: number;
+  /** times someone other than the sender forwarded it: each one adds a "FW:" to the subject */
+  forwards: number;
+  /** has an edit link (mixes made before edit links have none) */
+  editable: boolean;
   tracks: StoredTrack[];
 }

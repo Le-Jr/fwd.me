@@ -4,7 +4,9 @@ import type { Links, PlatformId, Track } from "./types";
 
 const DAY = 86_400_000;
 const UA = "Mozilla/5.0 (compatible; fwd.fm/0.1; +https://fwd.fm)";
-export const MAX_TRACKS = 500;
+import { MAX_TRACKS } from "./bulk";
+
+export { MAX_TRACKS };
 
 export class ResolveError extends Error {}
 
