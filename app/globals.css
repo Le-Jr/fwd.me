@@ -1928,3 +1928,265 @@ html.k7-intro .k7-overlay {
     padding: 4px 8px;
   }
 }
+
+/* ---------- bulk paste ---------- */
+
+.pane-drop .input {
+  border-color: var(--lime);
+  border-style: dashed;
+  box-shadow: 0 0 0 3px rgba(198, 255, 61, 0.15);
+}
+
+.pane-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.bulk {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.bulk-bar {
+  height: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.bulk-bar span {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--lime) 0 6px, rgba(198, 255, 61, 0.55) 6px 8px);
+  transition: width 0.3s;
+}
+
+/* ---------- tape rating (0–5 cassettes, half steps) ---------- */
+
+.tape-rating {
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px 2px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tape-rating-ro {
+  padding: 0;
+  cursor: default;
+}
+
+.tape-rating:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.tr-tape {
+  position: relative;
+  display: block;
+  width: 22px;
+  height: 14px;
+}
+
+.tape-rating-ro .tr-tape {
+  width: 16px;
+  height: 10px;
+}
+
+.tr-tape svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+
+.tr-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tr-fill svg {
+  width: 22px;
+  stroke: #000;
+  fill: var(--lime);
+}
+
+.tape-rating-ro .tr-fill svg {
+  width: 16px;
+}
+
+.tr-fill .tr-window {
+  fill: #10101a;
+}
+
+.tr-fill .tr-reel {
+  fill: var(--lime);
+}
+
+.tr-tape .tr-base {
+  fill: none;
+}
+
+.tape-rating:hover .tr-tape svg {
+  stroke: var(--muted);
+}
+
+.tape-rating:hover .tr-fill svg {
+  stroke: #000;
+}
+
+/* ---------- per-track rating & note ---------- */
+
+.tracklist.compact .track-edit {
+  grid-template-columns: 26px 40px minmax(0, 1fr) auto auto;
+}
+
+.track-note-input {
+  grid-column: 3 / -1;
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 6px 10px;
+  border: 0;
+  border-left: 3px solid var(--pink);
+  border-radius: 0;
+  background: rgba(255, 61, 242, 0.06);
+  font-size: 14px;
+}
+
+.track-note-input:focus {
+  outline: none;
+  background: rgba(255, 61, 242, 0.1);
+}
+
+.track-note-input::placeholder {
+  color: #5d5a78;
+}
+
+.meta .track-rate {
+  margin-top: 4px;
+}
+
+.track-note {
+  display: block;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-left: 3px solid var(--pink);
+  background: rgba(255, 61, 242, 0.06);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  quotes: none;
+}
+
+@media (max-width: 560px) {
+  .tracklist.compact .track-edit {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .track-edit .track-rate {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .track-note-input {
+    grid-column: 2 / -1;
+  }
+
+  .pane-foot {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- reactions, edit link ---------- */
+
+.reacts {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.react {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 34px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: transform 0.08s;
+}
+
+.react span[aria-hidden] {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+
+.react:hover span[aria-hidden],
+.react[aria-pressed="true"] span[aria-hidden] {
+  filter: none;
+  opacity: 1;
+}
+
+.react[aria-pressed="true"] {
+  border-color: var(--lime);
+  background: rgba(198, 255, 61, 0.1);
+  color: var(--text);
+}
+
+.react:active {
+  transform: scale(0.92);
+}
+
+.edit-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.edit-link b {
+  color: var(--text);
+}
+
+.cta-sep {
+  color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .edit-link {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

@@ -15,7 +15,9 @@ const SCHEMA = [
      note       TEXT,
      author     TEXT,
      created_at INTEGER NOT NULL,
-     secret     TEXT
+     secret     TEXT,
+     forwards   INTEGER NOT NULL DEFAULT 0,
+     edit_hash  TEXT
    )`,
   `CREATE TABLE IF NOT EXISTS tracks (
      id          TEXT PRIMARY KEY,
@@ -28,7 +30,9 @@ const SCHEMA = [
      isrc        TEXT,
      duration    INTEGER,
      links       TEXT NOT NULL DEFAULT '{}',
-     resolved_at INTEGER
+     resolved_at INTEGER,
+     fire        INTEGER NOT NULL DEFAULT 0,
+     skull       INTEGER NOT NULL DEFAULT 0
    )`,
   `CREATE INDEX IF NOT EXISTS tracks_by_mix ON tracks(mix_id, position)`,
   `CREATE TABLE IF NOT EXISTS cache (
@@ -39,7 +43,9 @@ const SCHEMA = [
 ];
 
 // Reuse one client (and one schema check) across dev hot reloads and warm invocations.
-const globalForDb = globalThis as unknown as { fwdDb?: Promise<Client> };
+// Bump with every new migration, so a running dev server picks it up on hot reload.
+const SCHEMA_VERSION = 2;
+const globalForDb = globalThis as unknown as { fwdDb?: Promise<Client>; fwdDbVersion?: number };
 
 function connect(): Client {
   const url = process.env.TURSO_DATABASE_URL;
@@ -62,14 +68,34 @@ async function init(): Promise<Client> {
 }
 
 /** Additive migrations for databases created before a column existed. */
-async function migrate(client: Client): Promise<void> {
-  const { rows } = await client.execute("SELECT name FROM pragma_table_info('mixes')");
-  const columns = new Set(rows.map((r) => String(r.name)));
+const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   // E2E-encrypted subject/note/sender (see lib/crypto.ts); NULL on legacy plaintext mixes
-  if (!columns.has("secret")) await client.execute("ALTER TABLE mixes ADD COLUMN secret TEXT");
+  { table: "mixes", column: "secret", ddl: "ALTER TABLE mixes ADD COLUMN secret TEXT" },
+  // how many times it was forwarded on: each one is a "FW:" in the subject
+  { table: "mixes", column: "forwards", ddl: "ALTER TABLE mixes ADD COLUMN forwards INTEGER NOT NULL DEFAULT 0" },
+  // SHA-256 of the secret edit token; NULL = not editable (made before edit links)
+  { table: "mixes", column: "edit_hash", ddl: "ALTER TABLE mixes ADD COLUMN edit_hash TEXT" },
+  // 🔥 / 💀 reaction counts
+  { table: "tracks", column: "fire", ddl: "ALTER TABLE tracks ADD COLUMN fire INTEGER NOT NULL DEFAULT 0" },
+  { table: "tracks", column: "skull", ddl: "ALTER TABLE tracks ADD COLUMN skull INTEGER NOT NULL DEFAULT 0" },
+];
+
+async function migrate(client: Client): Promise<void> {
+  const columns = new Map<string, Set<string>>();
+  for (const table of new Set(MIGRATIONS.map((m) => m.table))) {
+    const { rows } = await client.execute(`SELECT name FROM pragma_table_info('${table}')`);
+    columns.set(table, new Set(rows.map((r) => String(r.name))));
+  }
+  for (const m of MIGRATIONS) {
+    if (!columns.get(m.table)!.has(m.column)) await client.execute(m.ddl);
+  }
 }
 
 export function getDb(): Promise<Client> {
+  if (globalForDb.fwdDbVersion !== SCHEMA_VERSION) {
+    globalForDb.fwdDb = undefined;
+    globalForDb.fwdDbVersion = SCHEMA_VERSION;
+  }
   globalForDb.fwdDb ??= init().catch((err) => {
     globalForDb.fwdDb = undefined; // let the next request retry
     throw err;
